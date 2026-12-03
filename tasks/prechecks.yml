@@ -21,5 +21,9 @@
     - pass_warn_age
     - pass_max_days
     - difok
+    - inactive
+    - faillock_deny
+    - faillock_unlock_time
+    - faillock_fail_interval
   loop_control:
     loop_var: param

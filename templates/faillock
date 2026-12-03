@@ -1,0 +1,7 @@
+Name: Faillock authfail
+Default: {% if pwsec.faillock %}yes{% else %}no{% endif %}
+
+Priority: 0
+Auth-Type: Primary
+Auth:
+	[default=die]			pam_faillock.so authfail

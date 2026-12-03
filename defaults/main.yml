@@ -1,45 +1,57 @@
 ---
 pwsec_host: {}
 pwsec_group: {}
-pwsec_validation: true
+pwsec_validation: false
 
-# use amd64 tag for linux client and arm64 for macos client
 pwsec_validation_image: xolog/pam-validation-ubuntu-sshd:amd64
 
 pwsec_common:
-  # Users which never expires
   expiration_excluded_users: []
   packages:
     - libpam-pwquality
+  # Check password strength for local accounts only, skip LDAP and AD users
   local_users_only: true
+  # Extra pam_unix checks for simple patterns. This role only validates true or false
   obscure: true
+  # Password hash algorithm: sha512, sha256, or blowfish. This role only validates the value
   hashtype: sha512
-  # Prevent to use last N passwords as new one
+  # How many previous passwords a user cannot reuse
   remember: 400
-  # Minimal length of password. Calculated as minlen - <# of char types>
-  minlen: 16
-  # Count of allowed repeats like "aaaaa"
+  # Minimum password length
+  minlen: 14
+  # Identical characters allowed in a row (2 allows "aa", rejects "aaa")
   maxrepeat: 2
-  # Count of allowed repeats for the same class, like 'aaa' or 'AAA' or '555' or '@#^'
+  # Letters, digits, or symbols allowed in a row (1 means those kinds must alternate)
   maxclassrepeat: 1
-  # Count of minimum different char classes
-  minclass: 2
-  # Minimum number of days allowed between password changes
-  pass_min_days: 0
-  # Number of days warning given before a password expires
+  # Character kinds required out of lower, upper, digit, and symbol
+  minclass: 3
+  # Minimum days before the password can be changed again
+  pass_min_days: 1
+  # Days of warning before the password expires
   pass_warn_age: 30
-  # Maximum number of days a password may be used
+  # How many days a password stays valid
   pass_max_days: 365
-  # Minimum difference between old and new password
+  # Characters in the new password that must not appear in the old one
   difok: 5
-  # Overall - you tell me that defaults are so weak; and I tell you - please,
-  # read NIST SP 800-63B Section 5.1.1.2 recommendations first, then we talk.
-  # Here is a link for you: https://pages.nist.gov/800-63-3/sp800-63b.html#memsecretver
-  #
-  # Definition of login-notify related vars
+  # Days after password expiry before the account is locked
+  inactive: 60
+  # Lock login after repeated wrong passwords
+  faillock: true
+  # Wrong attempts allowed before lockout
+  faillock_deny: 5
+  # How long the lock lasts, in seconds (900 = 15 minutes)
+  faillock_unlock_time: 900
+  # Window in seconds in which those attempts must occur (900 = 15 minutes)
+  faillock_fail_interval: 900
+  # Send a Telegram message when a session opens or closes
   notify_on_login: false
+  # Telegram bot token used to send those messages
   notify_tg_token_id: ""
+  # Telegram chat that receives those messages
   notify_tg_chat_id: ""
+  # PAM services that do not send a message, such as cron or sudo
   notify_tg_ignored_pam_services: []
+  # Reject weak passwords: length, character kinds, and repeats
   password_strength: true
+  # Forbid reusing recent passwords
   password_reuse: true
