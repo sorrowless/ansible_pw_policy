@@ -24,7 +24,7 @@ pwsec_common:
   # Letters, digits, or symbols allowed in a row (1 means those kinds must alternate)
   maxclassrepeat: 1
   # Character kinds required out of lower, upper, digit, and symbol
-  minclass: 3
+  minclass: 4
   # Minimum days before the password can be changed again
   pass_min_days: 1
   # Days of warning before the password expires
