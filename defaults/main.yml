@@ -34,7 +34,7 @@ pwsec_common:
   # Characters in the new password that must not appear in the old one
   difok: 5
   # Days after password expiry before the account is locked
-  inactive: 60
+  inactive: 30
   # Lock login after repeated wrong passwords
   faillock: true
   # Wrong attempts allowed before lockout
