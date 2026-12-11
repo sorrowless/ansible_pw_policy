@@ -49,8 +49,26 @@ pwsec_common:
   notify_tg_token_id: ""
   # Telegram chat that receives those messages
   notify_tg_chat_id: ""
-  # PAM services that do not send a message, such as cron or sudo
+  # curl proxy URL for Telegram and mail, such as http://proxy:3128. Empty means a direct connection
+  notify_tg_proxy: ""
+  # PAM services that do not send a login notice, such as cron or sudo
   notify_tg_ignored_pam_services: []
+  # Also send the login notice by email. Requires notify_on_login
+  notify_mail: false
+  # SMTP server hostname
+  notify_mail_host: ""
+  # SMTP port: 587 with STARTTLS, 465 with SSL, 25 without encryption
+  notify_mail_port: 587
+  # SMTP encryption: starttls, ssl, or none
+  notify_mail_tls: starttls
+  # SMTP username. Empty means the server does not require authentication
+  notify_mail_user: ""
+  # SMTP password
+  notify_mail_password: ""
+  # Sender address
+  notify_mail_from: ""
+  # Recipients of the login notice
+  notify_mail_to: []
   # Reject weak passwords: length, character kinds, and repeats
   password_strength: true
   # Forbid reusing recent passwords
