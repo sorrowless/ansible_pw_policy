@@ -1,29 +1,92 @@
 #!/bin/bash
 TOKEN_ID='{{ pwsec.notify_tg_token_id }}'
 CHAT_ID='{{ pwsec.notify_tg_chat_id }}'
-EXT_IP=$(/usr/bin/curl ifconfig.me)
-EXT_IP_MSG="(external IP ${EXT_IP:-cannot be defined reliably})"
+PROXY='{{ pwsec.notify_tg_proxy }}'
+{% if pwsec.notify_mail | bool %}
+MAIL_HOST={{ pwsec.notify_mail_host | quote }}
+MAIL_PORT={{ pwsec.notify_mail_port | quote }}
+MAIL_TLS={{ pwsec.notify_mail_tls | quote }}
+MAIL_USER={{ pwsec.notify_mail_user | quote }}
+MAIL_PASSWORD={{ pwsec.notify_mail_password | quote }}
+MAIL_FROM={{ pwsec.notify_mail_from | quote }}
+MAIL_TO=({% for addr in pwsec.notify_mail_to %} {{ addr | quote }}{% endfor %})
+{% endif %}
+
 IGNORE_LIST=({% for s in pwsec.notify_tg_ignored_pam_services %} '{{ s }}' {% endfor %})
-
-
-for item in "${IGNORE_LIST[@]}"
-do
-  if [ "$PAM_SERVICE" == "$item" ]; then
+for item in "${IGNORE_LIST[@]}"; do
+  if [ "$PAM_SERVICE" = "$item" ]; then
     exit 0
   fi
 done
 
-
-SUBJECT="<i>${PAM_TYPE} on ${HOSTNAME} ${EXT_IP_MSG} from ${PAM_RHOST:-localhost}\n</i>"
-
-if [[ ${PAM_TYPE} == "open_session" ]]; then
-  ACTION_MSG="new session"
-elif [[ ${PAM_TYPE} == "close_session" ]]; then
-  ACTION_MSG="session close"
-else
-  ACTION_MSG="${PAM_TYPE}"
+# A hung call would hold the SSH login: sshd waits for this process.
+if [ "$1" != "--send" ]; then
+  setsid "$0" --send </dev/null >/dev/null 2>&1 &
+  exit 0
 fi
 
-MESSAGE="Detected ${ACTION_MSG} on ${HOSTNAME} as <b>${PAM_USER}</b> from ${PAM_RHOST:-localhost}. It was initiated by <b>${PAM_SERVICE}</b>. Localtime is $(date)"
+CURL=(/usr/bin/curl --silent --connect-timeout 3 --max-time 8)
+if [ -n "$PROXY" ]; then
+  CURL+=(--proxy "$PROXY")
+fi
 
-/usr/bin/curl  --header 'Content-Type: application/json' -X POST --data "{\"chat_id\":\"${CHAT_ID}\",\"text\":\"${SUBJECT}\n${MESSAGE}\"}" "https://api.telegram.org/bot${TOKEN_ID}/sendMessage?parse_mode=html"
+EXT_IP="$("${CURL[@]}" ifconfig.me)" || EXT_IP=""
+EXT_IP_MSG="(external IP ${EXT_IP:-cannot be defined reliably})"
+
+case "$PAM_TYPE" in
+  open_session) ACTION_MSG="new session" ;;
+  close_session) ACTION_MSG="session close" ;;
+  *) ACTION_MSG="$PAM_TYPE" ;;
+esac
+
+WHEN="$(date)"
+
+if [ -n "$TOKEN_ID" ] && [ -n "$CHAT_ID" ]; then
+  SUBJECT="<i>${PAM_TYPE} on ${HOSTNAME} ${EXT_IP_MSG} from ${PAM_RHOST:-localhost}\n</i>"
+  MESSAGE="Detected ${ACTION_MSG} on ${HOSTNAME} as <b>${PAM_USER}</b> from ${PAM_RHOST:-localhost}. It was initiated by <b>${PAM_SERVICE}</b>. Localtime is ${WHEN}"
+
+  if ! "${CURL[@]}" --header 'Content-Type: application/json' -X POST \
+    --data "{\"chat_id\":\"${CHAT_ID}\",\"text\":\"${SUBJECT}\n${MESSAGE}\"}" \
+    "https://api.telegram.org/bot${TOKEN_ID}/sendMessage?parse_mode=html"
+  then
+    logger -t login-notify "failed to send telegram message about ${PAM_USER} from ${PAM_SERVICE}"
+  fi
+fi
+{% if pwsec.notify_mail | bool %}
+MAIL_SUBJECT="Login notify: ${ACTION_MSG} on ${HOSTNAME} for ${PAM_USER}"
+MAIL_TEXT="Detected ${ACTION_MSG} on ${HOSTNAME} ${EXT_IP_MSG} as ${PAM_USER} from ${PAM_RHOST:-localhost}. It was initiated by ${PAM_SERVICE}. Localtime is ${WHEN}"
+
+MAIL_CURL=("${CURL[@]}" --mail-from "$MAIL_FROM" --upload-file -)
+case "$MAIL_TLS" in
+  ssl) MAIL_CURL+=(--url "smtps://${MAIL_HOST}:${MAIL_PORT}") ;;
+  starttls) MAIL_CURL+=(--url "smtp://${MAIL_HOST}:${MAIL_PORT}" --ssl-reqd) ;;
+  none) MAIL_CURL+=(--url "smtp://${MAIL_HOST}:${MAIL_PORT}") ;;
+  *)
+    logger -t login-notify "unknown mail tls mode ${MAIL_TLS}"
+    exit 0
+    ;;
+esac
+
+if [ -n "$MAIL_USER" ]; then
+  MAIL_CURL+=(--user "${MAIL_USER}:${MAIL_PASSWORD}")
+fi
+
+TO_HEADER=""
+for addr in "${MAIL_TO[@]}"; do
+  MAIL_CURL+=(--mail-rcpt "$addr")
+  if [ -n "$TO_HEADER" ]; then
+    TO_HEADER="${TO_HEADER}, ${addr}"
+  else
+    TO_HEADER="${addr}"
+  fi
+done
+
+if ! printf 'From: %s\r\nTo: %s\r\nSubject: %s\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n%s\r\n' \
+  "$MAIL_FROM" "$TO_HEADER" "$MAIL_SUBJECT" "$MAIL_TEXT" \
+  | "${MAIL_CURL[@]}"
+then
+  logger -t login-notify "failed to send mail about ${PAM_USER} from ${PAM_SERVICE}"
+fi
+{% endif %}
+
+exit 0

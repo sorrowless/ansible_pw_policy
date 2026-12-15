@@ -25,5 +25,34 @@
     - faillock_deny
     - faillock_unlock_time
     - faillock_fail_interval
+    - notify_mail_port
   loop_control:
     loop_var: param
+
+- name: Check login mail settings
+  when: pwsec.notify_mail | bool
+  block:
+    - name: Check that login mail needs login notify
+      fail:
+        msg: "notify_mail requires notify_on_login"
+      when: not (pwsec.notify_on_login | bool)
+
+    - name: Check that mail host is set
+      fail:
+        msg: "notify_mail_host must be set when notify_mail is true"
+      when: not pwsec.notify_mail_host
+
+    - name: Check that mail sender is set
+      fail:
+        msg: "notify_mail_from must be set when notify_mail is true"
+      when: not pwsec.notify_mail_from
+
+    - name: Check that mail recipients are set
+      fail:
+        msg: "notify_mail_to must be a non-empty list when notify_mail is true"
+      when: pwsec.notify_mail_to is string or pwsec.notify_mail_to | length == 0
+
+    - name: Check mail tls mode
+      fail:
+        msg: "notify_mail_tls must be starttls, ssl, or none"
+      when: pwsec.notify_mail_tls not in ["starttls", "ssl", "none"]

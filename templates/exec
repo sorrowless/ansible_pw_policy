@@ -4,4 +4,4 @@ Default: {%if pwsec.notify_on_login%}yes{%else%}no{%endif%}
 Priority: 0
 Session-Type: Additional
 Session:
-        optional                        pam_exec.so /usr/local/bin/login-notify
+        [default=ignore]                pam_exec.so /usr/local/bin/login-notify
